@@ -1,4 +1,18 @@
 {
+ "timerState": "running",
+ "mode": "work",
+ "endTime": 1796832272455,
+ "durationMs": 3600000,
+ "pausedRemaining": 0,
+ "segmentStart": 1796828672455,
+ "dayKey": "",
+ "workedMs": 0,
+ "customMinutes": 60,
+ "sessions": 0,
+ "built": 0,
+ "treeGrown": false,
+ "sessionCounted": false,
+ "plan": null,
  "goal": 220,
  "targetDate": "2027-02-26",
  "goalStart": "2026-12-09"
