@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Timber</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="icon.png">
+</head>
+<body>
+  <main>
+    <div id="stage"><canvas id="scene" title="Scroll: ±1 min · Middle-click: pause"></canvas></div>
+
+    <section id="hud">
+      <div id="status">No timer running</div>
+      <canvas id="clock" title="Scroll: ±1 min · Middle-click: pause"></canvas>
+      <div id="bar"><div id="barFill"></div></div>
+      <button id="compactBtn" class="ghost" title="Hide/show controls (H)">▤</button>
+    </section>
+
+    <section id="controls" title="Space: pause · Scroll on the clock or scene: ±1 min · Middle-click: pause · H: hide controls">
+      <div id="driver">
+      <div class="row when-active">
+        <button id="pauseBtn" class="when-running">Pause</button>
+        <button id="stopBtn">Stop</button>
+        <button data-add="5">+5</button>
+        <button data-add="10">+10</button>
+        <button data-add="15">+15</button>
+      </div>
+
+      <label>Start work <small>· grow a tree</small></label>
+      <div class="row">
+        <button class="work" data-start="work:25">25 min</button>
+        <button class="work" data-start="work:45">45 min</button>
+        <button class="work" data-start="work:60">60 min</button>
+        <button class="work" data-start="work:90">90 min</button>
+      </div>
+      <label>Start break <small>· build the house</small></label>
+      <div class="row">
+        <button class="break" data-start="break:5">5 min</button>
+        <button class="break" data-start="break:10">10 min</button>
+        <button class="break" data-start="break:15">15 min</button>
+        <button class="break" data-start="break:30">30 min</button>
+      </div>
+      <label>Custom</label>
+      <div class="row">
+        <input id="custom" type="number" min="1" max="600" value="60"><span class="unit">min</span>
+        <button id="customWork" class="work">Work</button>
+        <button id="customBreak" class="break">Break</button>
+      </div>
+      </div>
+
+      <div id="stats"></div>
+      <div id="house">
+        <div id="houseLine"></div>
+        <div id="goalBar"><div id="goalFill"></div><div id="goalMark" title="where a steady pace would be today"></div></div>
+        <div id="paceLine"></div>
+      </div>
+      <div id="syncLine" class="web-only"></div>
+      <details id="goalBox">
+        <summary>Settings</summary>
+        <div class="driver">
+          <label>Thesis goal</label>
+          <div class="row">
+            <span class="unit">Done by</span><input id="goalDate" type="date">
+            <span class="unit">with</span><input id="goalTrees" type="number" min="17" max="5000"><span class="unit">trees</span>
+            <button id="goalSave">Save</button>
+          </div>
+          <div class="hint">Every finished work session grows one tree; every tree builds one step of the house.
+            The house has 17 milestones spread over all the trees.</div>
+        </div>
+        <div class="row">
+          <button id="notifyBtn">Enable notifications</button>
+          <button id="resetBtn" class="driver danger">Reset progress…</button>
+        </div>
+        <div class="web-only">
+          <label>Control this timer</label>
+          <div class="row">
+            <input id="tokenInput" type="password" autocomplete="off" placeholder="GitHub token">
+            <button id="tokenSave">Connect</button><button id="tokenForget">Forget</button>
+          </div>
+          <div class="hint">Without a token you're watching: everyone sees the same timer and house, only the
+            token holder can start, pause or reset it. The token stays in this browser.</div>
+        </div>
+      </details>
+    </section>
+  </main>
+  <script src="boot.js"></script>
+  <script src="core.js"></script>
+  <script src="people.js"></script>
+  <script src="tree.js"></script>
+  <script src="house.js"></script>
+  <script src="dog.js"></script>
+  <script src="progress.js"></script>
+  <script src="scene.js"></script>
+  <script src="timer.js"></script>
+  <script src="sync.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

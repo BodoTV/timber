@@ -1,0 +1,35 @@
+[package]
+name = "timber"
+version = "0.1.0"
+description = "Pixel-art pomodoro timer: grow a tree while you work, build a house in your breaks"
+authors = ["Leo"]
+edition = "2021"
+
+[lib]
+name = "timber_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-notification = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# The menu-bar countdown only exists on macOS, so the tray feature is only switched on there.
+# (Bundling for Linux with it needs libayatana-appindicator3; the CI Linux job installs that.)
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+
+[features]
+# Always serve the bundled ui/ folder (there is no separate dev server for this plain-HTML frontend).
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
