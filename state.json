@@ -1,10 +1,10 @@
 {
  "timerState": "running",
  "mode": "break",
- "endTime": 1796910058466,
+ "endTime": 1796910291935,
  "durationMs": 300000,
  "pausedRemaining": 0,
- "segmentStart": 1796909758466,
+ "segmentStart": 1796909991935,
  "dayKey": "2026-12-10",
  "workedMs": 6600000,
  "customMinutes": 93,
@@ -13,8 +13,8 @@
  "treeGrown": false,
  "sessionCounted": true,
  "plan": {
-  "chop": true,
-  "from": 3,
+  "chop": false,
+  "from": 4,
   "to": 4,
   "pileBefore": 0
  },
