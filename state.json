@@ -1,5 +1,5 @@
 {
- "timerState": "done",
+ "timerState": "idle",
  "mode": "break",
  "endTime": 1796915641397,
  "durationMs": 1037218,
@@ -12,12 +12,7 @@
  "built": 5,
  "treeGrown": false,
  "sessionCounted": true,
- "plan": {
-  "chop": false,
-  "from": 5,
-  "to": 5,
-  "pileBefore": 0
- },
+ "plan": null,
  "goal": 110,
  "targetDate": "2027-02-11",
  "goalStart": "2026-12-09"
