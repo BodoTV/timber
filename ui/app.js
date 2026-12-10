@@ -75,7 +75,7 @@
     $('stats').innerHTML =
       `<span>Focused today <b>${Timer.hm(Timer.workedToday(now))}</b></span>` +
       `<span>Trees <b>${s.sessions}</b> / ${s.goal}</span>` +
-      (Timer.pile() ? `<span>Log pile <b>${Timer.pile()}</b></span>` : '');
+      (Timer.pile() ? `<span>Log pile <b>${Timer.pile()}</b></span>` : '') + aachenLine(now);
     const h = Scene.houseInfo(s.built, s.goal), pc = Timer.pace(now);
     $('houseLine').innerHTML = h.complete
       ? '<span><b>The house is finished!</b> Congratulations on the thesis 🎓</span>'
@@ -88,6 +88,10 @@
         ` · ${pc.perDay.toFixed(1)}/workday</span>` : '');
   }
 
+  function aachenLine(now) {
+    const w = Aachen.weather(), t = w && w.temp != null ? ' ' + Math.round(w.temp) + ' °C' : '';
+    return `<span title="The scene follows the sun and the weather in Aachen">Aachen <b>${Aachen.clock(now)}</b>${w ? ' · ' + w.label + t : ''}</span>`;
+  }
   function start(mode, min) { Timer.start(mode, min); refresh(); }
   function refresh() { lastFrame = 0; draw(); pushStatus(true); updateSync(); }
   $('pauseBtn').onclick = () => { Timer.togglePause(); refresh(); };
@@ -202,7 +206,7 @@
   let lastFrame = 0;
   function draw() {
     const now = Date.now();
-    Scene.render(octx, Timer.model(now), now);
+    Scene.render(octx, Timer.model(now), now, Aachen.hour(now), Aachen.weather());   // Aachen's sky and weather
     sctx.imageSmoothingEnabled = false;
     sctx.drawImage(off, 0, 0, sceneCv.width, sceneCv.height);
     updateHud(now);
@@ -233,7 +237,7 @@
     const mid = startOf(8) + 10;                       // somewhere in the second floor
     const P1 = { chop: true, from: mid, to: mid + 1, pileBefore: 0 };
     const idle = (built, extra = {}) => ({ ...base, st: 'idle', built, sessions: built, ...extra });
-    const shots = [   // [name, model, hour, crop, t (seconds, for idle leisure)]
+    const shots = [   // [name, model, hour, crop, t (seconds, for idle leisure), weather]
       ['01-first-start', idle(0), 12],
       ['02-work-seed', { ...base, treeP: 0.02 }, 10],
       ['03-work-sapling', { ...base, treeP: 0.2, built: 20, sessions: 20 }, 10],
@@ -263,13 +267,29 @@
     shots.push(['31-zoom-chop', brk(P1, 300, 'chop', 0.62), 13, [0, 50, 70, 60]]);
     shots.push(['32-zoom-carry', brk(P1, 300, 'carry', 0.4), 13, [20, 60, 90, 50]]);
     shots.push(['33-zoom-rest', brk(P1, 300, 'rest', 0), 13, [45, 70, 55, 40]]);
+    const wx = o => ({ cloud: 0, rain: 0, snow: 0, fog: 0, storm: false, wind: 0, snowCover: 0, ...o });
+    shots.push(['40-wx-drizzle-dusk', idle(startOf(9)), 17.5, null, 20, wx({ cloud: 1, rain: 0.2, wind: 0.5 })],
+               ['41-wx-heavy-rain-day', brk(P1, 300, 'chop', 0.85), 13, null, 0, wx({ cloud: 1, rain: 0.9, wind: 0.7 })],
+               ['42-wx-storm-night', idle(TOTAL), 23, null, 36.5, wx({ cloud: 1, rain: 0.8, storm: true, wind: 0.8 })],
+               ['42-wx-storm-night-between', idle(TOTAL), 23, null, 30, wx({ cloud: 1, rain: 0.8, storm: true, wind: 0.8 })],
+               ['42-wx-storm-day-between', brk(P1, 300, 'carry', 0.5), 15, null, 0, wx({ cloud: 1, rain: 0.6, storm: true, wind: 0.6 })],
+               ['43-wx-snow-day', idle(TOTAL), 11, null, 20, wx({ cloud: 0.8, snow: 0.6, snowCover: 0.7, wind: 0.2 })],
+               ['43-wx-snow-dusting', { ...base, treeP: 0.6, built: 60, sessions: 60 }, 10, null, 0, wx({ cloud: 0.6, snow: 0.2, snowCover: 0.3 })],
+               ['44-wx-snow-night', idle(TOTAL), 22, null, 20, wx({ cloud: 0.7, snow: 0.5, snowCover: 0.5, wind: 0.1 })],
+               ['45-wx-fog-morning', { ...base, treeP: 0.5, built: 60, sessions: 60 }, 8, null, 0, wx({ cloud: 0.5, fog: 0.8 })],
+               ['45-wx-fog-night', idle(TOTAL), 22.5, null, 20, wx({ cloud: 0.6, fog: 0.7 })],
+               ['46-wx-partly-cloudy', idle(startOf(9)), 14, null, 20, wx({ cloud: 0.45, wind: 0.3 })],
+               ['46-wx-fair', idle(startOf(9)), 14, null, 20, wx({ cloud: 0.25, wind: 0.1 })],
+               ['47-wx-overcast-noon', { ...base, treeP: 0.5, built: 60, sessions: 60 }, 12, null, 0, wx({ cloud: 1, wind: 0.2 })],
+               ['48-wx-clear-night', idle(TOTAL), 23, null, 20, wx({})],
+               ['48-wx-cloudy-night', idle(TOTAL), 1, null, 20, wx({ cloud: 0.6, wind: 0.3 })]);
     const big = document.createElement('canvas');
     const bctx = big.getContext('2d');
     const T0 = 1e11;                                   // a time where the scene clock t = 0
-    for (const [name, m, hour, crop, t] of shots) {
+    for (const [name, m, hour, crop, t, w] of shots) {
       const [cx, cy, cw, ch] = crop || [0, 0, Scene.W, Scene.H], k = crop ? 8 : 3;
       big.width = cw * k; big.height = ch * k; bctx.imageSmoothingEnabled = false;
-      Scene.render(octx, m, T0 + ((t ?? 0) + m.elapsedSec) * 1000, hour);
+      Scene.render(octx, m, T0 + ((t ?? 0) + m.elapsedSec) * 1000, hour, w);
       bctx.drawImage(off, cx, cy, cw, ch, 0, 0, big.width, big.height);
       const blob = await new Promise(r => big.toBlob(r, 'image/png'));
       await invoke('save_snapshot', { name, bytes: Array.from(new Uint8Array(await blob.arrayBuffer())) });
@@ -281,6 +301,7 @@
   Promise.all([invoke('preview_target'), invoke('snapshot_dir')]).then(([preview, dir]) => {
     if (preview) return;                       // boot.js is switching to preview.html
     if (dir) { snapshots().catch(e => { console.error(e); invoke('quit'); }); return; }
+    Aachen.start();
     refresh();
     requestAnimationFrame(loop);
   });

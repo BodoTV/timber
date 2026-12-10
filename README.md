@@ -30,8 +30,12 @@ progress, and whether you're ahead of or behind a steady pace to the target date
 the trees per workday still needed). Change the date or number of trees under
 **Settings**.
 
-The sky follows your real clock: sunrise, day, sunset, and stars at night, with lit
-windows and a glowing campfire.
+The scene lives in **Aachen**, wherever you watch it from. The sky follows the real sun
+over Aachen (dawn, day, sunset, stars at night, with lit windows and a glowing campfire), so
+on a December afternoon it gets dark around half past four, in June not before ten. The weather is
+Aachen's current weather from [Open-Meteo](https://open-meteo.com) (free, no key,
+refreshed every 15 minutes): clouds and grey skies, drizzle, rain, snow (lying snow too),
+fog and thunderstorms. Aachen's time and weather are shown at the bottom.
 
 Rules of the forest:
 - A work session only counts if the timer runs out (any length works).
@@ -95,7 +99,8 @@ ui/                 the whole app: plain HTML/CSS/JS, no build step
   dog.js            the Doberman
   house.js          the homestead and its 17 milestones
   progress.js       maps trees onto milestones for a given goal
-  scene.js          sky, land, choreography of breaks and free time
+  scene.js          sky, weather, land, choreography of breaks and free time
+  aachen.js         the sun over Aachen -> scene time of day; Aachen's weather (Open-Meteo)
   timer.js          timer state machine, goal and pace
   sync.js           shared state via state.json on the `state` branch (web version only)
   app.js            clock, controls, settings, snapshot mode
@@ -121,6 +126,9 @@ python3 tools/web-test/mock_github.py
 Without `?repo=` (e.g. opening `ui/index.html` as a file) the page runs on its own with
 local state only.
 
+To try other weather or times of day, add `?wx=clear|cloudy|overcast|drizzle|rain|snow|fog|storm`
+and/or `?hour=21.5` (scene hour: sunrise is 6, sunset 20) to the URL.
+
 ### Tests
 
 ```sh
@@ -138,7 +146,7 @@ TIMBER_SNAPSHOT=/some/dir cargo run
 ```
 
 This renders about 45 test scenes (tree growth, the full break choreography, building every
-milestone, free-time activities, day/sunset/night, close-ups) as PNGs into `/some/dir` and
+milestone, free-time activities, day/sunset/night, weather, close-ups) as PNGs into `/some/dir` and
 quits. `TIMBER_PREVIEW=people` (or `tree`, `house`, `dog`) together with `TIMBER_SNAPSHOT`
 renders that module's own preview sheets instead. Plain `cargo run` opens Timber as a desktop
 app with its own local state (no sharing).

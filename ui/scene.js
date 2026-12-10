@@ -30,10 +30,16 @@ const Scene = (() => {
   }
   const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
   let skyCache = null, skyKey = '';
-  function skyCanvas(hour) {
-    const key = Math.round(hour * 12);
+  function skyCanvas(hour, ov = 0, dk = 0) {          // ov: overcast (0..16), dk: rain darkness (0..8), both quantized
+    const key = Math.round(hour * 12) + '|' + ov + '|' + dk;
     if (skyCache && skyKey === key) return skyCache;
-    const [top, bot] = skyColors(hour);
+    let [top, bot] = skyColors(hour);
+    if (ov) {                                          // blend toward a grey deck: light/mid grey by day, dark slate at night
+      const n = nightness(hour), u = ov / 16, r = dk / 8;
+      const gt = mixRGB(mixRGB(hex('#aab2bc'), hex('#6c747f'), r), hex('#1b2029'), n);
+      const gb = mixRGB(mixRGB(hex('#cbd0d6'), hex('#8e959e'), r), hex('#2c323e'), n);
+      top = mixRGB(top, gt, u); bot = mixRGB(bot, gb, u * 0.92);
+    }
     const c = skyCache || mk(W, GY), g = c.getContext('2d'), img = g.createImageData(W, GY), LV = 6;
     for (let y = 0; y < GY; y++) for (let x = 0; x < W; x++) {
       const lv = clamp(y / (GY * 0.95)) * LV, i = Math.floor(lv), f = lv - i;
@@ -59,31 +65,188 @@ const Scene = (() => {
     });
     return cloudShapes;
   }
-  function drawSky(g, hour, t, night) {
-    g.drawImage(skyCanvas(hour), 0, 0);
-    if (night > 0.25) {
+  function drawSky(g, hour, t, night, w) {
+    g.drawImage(w ? skyCanvas(hour, w.ov, w.dk) : skyCanvas(hour), 0, 0);
+    const cover = w ? Math.max(w.cloud, w.fog) : 0;
+    if (night > 0.25 && cover < 0.87) {
       for (let i = 0; i < 55; i++) {
+        if (w && hash(i, 5, 11) < cover * 1.15) continue;    // stars fade out with the cloud cover
         const x = Math.floor(hash(i, 1, 11) * W), y = Math.floor(hash(i, 2, 11) * 66);
         if (Math.sin(t * (1 + hash(i, 3, 11) * 2) + i) > -0.6) R(x, y, 1, 1, hash(i, 4, 11) < 0.2 ? '#ffe9a8' : '#dfe6ff');
       }
     }
     const sun = (hour - 6) / 14;
     if (sun > 0 && sun < 1) {
-      const warm = Math.min(sun, 1 - sun) < 0.12;
-      PX.disc(12 + sun * 216, 72 - Math.sin(Math.PI * sun) * 58, 5, warm ? '#ffb35c' : '#ffe27a', warm ? '#ff9447' : '#ffd04d');
+      const warm = Math.min(sun, 1 - sun) < 0.12, a = w ? 1 - clamp((cover - 0.45) / 0.4) : 1;
+      if (a > 0) PX.alpha(a, () => PX.disc(12 + sun * 216, 72 - Math.sin(Math.PI * sun) * 58, 5, warm ? '#ffb35c' : '#ffe27a', warm ? '#ff9447' : '#ffd04d'));
     } else {
       const mh = ((hour + 24 - 20) % 24) / 10;
       if (mh > 0 && mh < 1) {
         const x = Math.round(12 + mh * 216), y = Math.round(66 - Math.sin(Math.PI * mh) * 52);
-        PX.disc(x, y, 4, '#f2f0dc', '#d9d6be'); R(x - 1, y - 1, 1, 1, '#d9d6be'); R(x + 1, y + 1, 2, 1, '#d9d6be');
+        PX.alpha(w ? 1 - 0.8 * clamp((cover - 0.35) / 0.6) : 1, () => {
+          PX.disc(x, y, 4, '#f2f0dc', '#d9d6be'); R(x - 1, y - 1, 1, 1, '#d9d6be'); R(x + 1, y + 1, 2, 1, '#d9d6be');
+        });
       }
     }
+    if (w) return weatherClouds(g, Math.floor(t * 12) / 12, night, w);
     const cs = clouds();
     [[0, 0.9, 10], [1, 0.6, 24], [2, 1.2, 6], [0, 0.45, 36]].forEach(([s, sp, y], i) => {
       const c = cs[s], span = W + c.width + 10;
       const x = ((hash(i, 0, 21) * span + t * sp) % span) - c.width;
       g.globalAlpha = 1 - 0.65 * night; g.drawImage(c, Math.floor(x), y); g.globalAlpha = 1;
     });
+  }
+
+  // ------------------------------------------------------------------ weather
+  // wx (optional): { cloud, rain, snow, fog, wind, snowCover: 0..1, storm: bool }. Without it the sky is the old fair-weather one.
+  function weatherOf(wx) {
+    if (!wx) return null;
+    const n = k => clamp(+wx[k] || 0), w = { cloud: n('cloud'), rain: n('rain'), snow: n('snow'), fog: n('fog'), wind: n('wind'),
+                                            snowCover: n('snowCover'), storm: !!wx.storm };
+    const wet = clamp(w.rain * 1.4 + (w.storm ? 0.5 : 0));
+    w.ov = Math.round(clamp(w.cloud * 0.85 + w.rain * 0.3 + w.fog * 0.4 + (w.storm ? 0.2 : 0)) * 16);
+    w.dk = Math.round(wet * 8);
+    w.tint = Math.round(clamp((w.cloud - 0.45) * 0.75 + wet * 0.8 + w.snow * 0.25) * 4);   // 0 white .. 4 storm grey
+    w.gloom = clamp(Math.max(0, w.cloud - 0.4) * 0.3 + w.rain * 0.35 + (w.storm ? 0.15 : 0) + w.fog * 0.1, 0, 0.42);
+    return w;
+  }
+  const CLOUD_SHAPES = [   // [w, h, blobs [x, y, r]]: the three fair-weather ones, then bigger ones for heavier cover
+    [26, 9, [[6, 5, 4], [12, 4, 5], [19, 5, 4]]], [34, 10, [[6, 6, 4], [13, 4, 5], [21, 4, 6], [28, 6, 4]]], [18, 7, [[5, 4, 3], [11, 3, 4]]],
+    [44, 12, [[6, 8, 4], [14, 6, 6], [24, 7, 7], [33, 7, 5], [39, 8, 4]]],
+    [58, 14, [[7, 9, 5], [16, 8, 7], [28, 9, 9], [40, 8, 7], [50, 9, 5]]],
+    [76, 17, [[8, 11, 6], [19, 9, 8], [32, 10, 10], [46, 9, 9], [58, 10, 8], [68, 11, 6]]],
+  ];
+  const CLOUD_TINTS = [['#ffffff', '#f3f8ff', '#d7e6f5'], ['#eef1f4', '#d9dee4', '#b9c1ca'], ['#c9ced5', '#b0b7bf', '#939ba5'],
+                       ['#a3aab3', '#8b929b', '#737a84'], ['#868c96', '#6f757f', '#5a5f69']];
+  const cloudSprites = new Map();
+  function cloudSprite(s, tint) {
+    const key = s * 8 + tint;
+    if (cloudSprites.has(key)) return cloudSprites.get(key);
+    const [w, h, blobs] = CLOUD_SHAPES[s], [hi, mid, lo] = CLOUD_TINTS[tint], c = mk(w, h), g = c.getContext('2d');
+    const inside = (x, y) => y >= 0 && y <= h - 2 && blobs.some(([bx, by, r]) => (x - bx) ** 2 + (y - by) ** 2 <= r * r);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (!inside(x, y)) continue;
+      g.fillStyle = y >= h - 3 ? lo : !inside(x, y - 2) ? hi : mid; g.fillRect(x, y, 1, 1);
+    }
+    cloudSprites.set(key, c);
+    return c;
+  }
+  function weatherClouds(g, t, night, w) {
+    const n = Math.round(w.cloud * 13 + w.cloud * w.cloud * 12), wind = 1 + w.wind * 5;
+    g.globalAlpha = 1 - 0.55 * night;
+    for (let i = 0; i < n; i++) {
+      const s = Math.min(5, Math.floor(hash(i, 1, 23) * 3 + w.cloud * 3.2)), c = cloudSprite(s, w.tint), span = W + c.width + 10;
+      const sp = (0.4 + hash(i, 3, 23) * 0.8) * wind, y = Math.floor(hash(i, 2, 23) * (28 + w.cloud * 30)) - 3;
+      g.drawImage(c, Math.floor(((hash(i, 0, 23) * span + t * sp) % span) - c.width), y);
+    }
+    g.globalAlpha = 1;
+    if (w.storm) { const b = bolt(t); if (b) lightningBolt(b); }
+  }
+  // thunderstorm: one flash every 8-15 s, two frames long, sometimes a second flicker and a bolt
+  function bolt(t) {
+    const k = Math.floor(t / 11.5);
+    for (const kk of [k, k - 1]) {
+      const tf = kk * 11.5 + hash(kk, 1, 41) * 3.5, a = t - tf;
+      if ((a >= 0 && a < 0.17) || (hash(kk, 4, 41) < 0.5 && a >= 0.33 && a < 0.42)) return { k: kk, strong: a < 0.17 };
+    }
+    return null;
+  }
+  function lightningBolt({ k }) {
+    if (hash(k, 2, 41) > 0.65) return;                 // just sheet lightning this time
+    let x = 30 + hash(k, 3, 41) * 180, y = 2;
+    const plot = (px, py) => { R(px, py, 1, 1, '#ffffff'); R(px + 1, py, 1, 1, '#b9c8ff'); };
+    for (let j = 0; y < 84; j++) {
+      const nx = x + (hash(k, j, 42) - 0.5) * 9, ny = y + 3 + hash(k, j, 43) * 5;
+      PX.line(plot, x, y, nx, ny, '#ffffff');
+      if (j === 3 && hash(k, 5, 41) < 0.6) PX.line(plot, nx, ny, nx + (hash(k, 6, 41) < 0.5 ? -9 : 9), ny + 10, '#ffffff');
+      x = nx; y = ny;
+    }
+  }
+  // snow lying on the meadow and the hills: a cached copy of the land
+  let snowLand = null, snowKey = -1;
+  function snowyLand(cover) {
+    const q = Math.round(cover * 8);
+    if (!q) return landCanvas();
+    if (snowLand && snowKey === q) return snowLand;
+    const s = q / 8, c = snowLand || mk(W, H), g = c.getContext('2d');
+    g.clearRect(0, 0, W, H); g.drawImage(landCanvas(), 0, 0);
+    const img = g.getImageData(0, 0, W, H), d = img.data, deep = 1 + Math.round(s * 2), p = Math.pow(s, 1.2);
+    const patch = (x, y) => clamp(0.5 + 0.35 * Math.sin(x * 0.19 + Math.sin(y * 0.45) * 2.2) + 0.3 * Math.sin(x * 0.07 - y * 0.6 + 1.7));
+    const cols = ['#f4f8fc', '#ffffff', '#d5dfea'].map(hex);
+    for (let x = 0; x < W; x++) {
+      let edge = -99;
+      for (let y = 0; y < H; y++) {
+        const o = (y * W + x) * 4;
+        if (!d[o + 3]) { edge = -99; continue; }
+        if (edge < 0 || y === GY) edge = y;                // top of a hill, a pine tier, or the meadow
+        const depth = y - edge, r = hash(x, y, 7);
+        const on = depth < (y >= GY ? deep : Math.max(1, deep - 1)) ? r < 0.97 : r < clamp(p * (0.1 + 1.9 * patch(x, y) ** 2) * (y < GY ? 1.25 : 1));
+        if (!on) continue;
+        const col = cols[hash(x, y, 8) < 0.22 ? 2 : hash(x, y, 9) < 0.1 ? 1 : 0];
+        d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2];
+      }
+    }
+    g.putImageData(img, 0, 0);
+    snowKey = q;
+    return (snowLand = c);
+  }
+  // fog: a wide dithered veil, densest over the hills, scrolled sideways
+  const FOG_W = 480;
+  let fogCache = null, fogKey = '';
+  function fogCanvas(fog, night) {
+    const fq = Math.round(fog * 10), nq = Math.round(night * 4), key = fq + '|' + nq;
+    if (fogCache && fogKey === key) return fogCache;
+    const c = fogCache || mk(FOG_W, H), g = c.getContext('2d'), img = g.createImageData(FOG_W, H), LV = 5, TAU = Math.PI * 2;
+    const col = mixRGB(hex('#dde2e7'), hex('#323b4f'), nq / 4), amax = 0.3 + 0.6 * fq / 10;
+    for (let y = 0; y < H; y++) for (let x = 0; x < FOG_W; x++) {
+      const base = y < 76 ? 0.3 + 0.6 * (y / 76) ** 2 : y < GY ? 0.95 : 0.95 - 0.6 * (y - GY) / (H - GY);
+      const band = 0.22 * Math.sin(TAU * 2 * x / FOG_W + Math.sin(y * 0.21) * 1.7) * Math.sin(y * 0.13 + 1)
+                 + 0.1 * Math.sin(TAU * 5 * x / FOG_W - y * 0.09);
+      const lv = clamp(base + band) * amax * LV, i = Math.floor(lv), lvl = (lv - i) * 16 > BAYER[y & 3][x & 3] ? i + 1 : i;
+      const o = (y * FOG_W + x) * 4;
+      img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = Math.round(255 * lvl / LV);
+    }
+    g.putImageData(img, 0, 0);
+    fogCache = c; fogKey = key;
+    return c;
+  }
+  function drawFog(g, t, night, w) {
+    if (w.fog < 0.03) return;
+    const c = fogCanvas(w.fog, night), ox = Math.floor(t * (1.5 + w.wind * 8)) % FOG_W;
+    g.drawImage(c, -ox, 0); g.drawImage(c, FOG_W - ox, 0);
+  }
+  // rain streaks + splashes, snowflakes; t is already 12 fps choppy
+  function drawPrecip(t, night, w) {
+    if (w.rain > 0.01) {
+      const n = Math.round(25 + w.rain * 200), slant = 0.1 + w.wind * 0.8, lmax = w.rain < 0.3 ? 2 : 3;
+      const tail = night > 0.5 ? '#8494b0' : '#c3d1e2', head = night > 0.5 ? '#b4c2da' : '#f0f5fb', sp = night > 0.5 ? '#7d8eab' : '#a9bdd4';
+      for (let i = 0; i < n; i++) {
+        const yl = GY + 1 + Math.floor(hash(i, 3, 31) * (H - GY - 1)), vy = 170 + hash(i, 4, 31) * 60, len = 2 + Math.floor(hash(i, 5, 31) * lmax);
+        const D = yl + 34, pos = ((hash(i, 2, 31) * D + t * vy) % D) - 10;
+        const x0 = hash(i, 1, 31) * (W + 60) - 30;
+        if (pos < yl) {
+          for (let k = 0; k < len; k++) {
+            const y = Math.floor(pos) - k, x = (((Math.floor(x0 + y * slant)) % W) + W) % W;
+            if (y < yl) R(x, y, 1, 1, k ? tail : head);
+          }
+        } else if (pos < yl + 20) {                     // splash: two droplets, then one
+          const x = (((Math.floor(x0 + yl * slant)) % W) + W) % W;
+          if (pos < yl + 10) { R(x - 1, yl - 1, 1, 1, sp); R(x + 1, yl - 1, 1, 1, sp); } else R(x, yl, 1, 1, sp);
+        }
+      }
+    }
+    if (w.snow > 0.01) {
+      const n = Math.round(w.snow * 170), vx = w.wind * 22;
+      const c1 = night > 0.5 ? '#d3dbea' : '#ffffff', c2 = night > 0.5 ? '#aab5ca' : '#e2eaf4';
+      for (let i = 0; i < n; i++) {
+        const big = hash(i, 4, 33) < 0.18, vy = (big ? 14 : 8) + hash(i, 5, 33) * 6, D = H + 8;
+        const yl = GY + 1 + hash(i, 3, 33) * (H - GY - 1), y = ((hash(i, 2, 33) * D + t * vy) % D) - 4;
+        if (y > yl) continue;
+        const x = hash(i, 1, 33) * W + t * vx + Math.sin(t * (0.8 + hash(i, 6, 33)) + i) * (2 + hash(i, 7, 33) * 2);
+        const px = ((Math.floor(x) % W) + W) % W;
+        if (big) R(px, y, 2, 2, c2), R(px, y, 1, 1, c1); else R(px, y, 1, 1, hash(i, 8, 33) < 0.3 ? c2 : c1);
+      }
+    }
   }
 
   // ------------------------------------------------------------------ land (hills, meadow, path)
@@ -534,18 +697,18 @@ const Scene = (() => {
 
   // ------------------------------------------------------------------ main entry
   const fg = mk(W, H), fgx = fg.getContext('2d');
-  function render(g, m, nowMs, hourOverride) {
+  function render(g, m, nowMs, hourOverride, wx) {
     g.imageSmoothingEnabled = false; fgx.imageSmoothingEnabled = false;
-    const t = (nowMs / 1000) % 100000;
+    const t = (nowMs / 1000) % 100000, tq = Math.floor(t * 12) / 12;
     const d = new Date(nowMs);
     const hour = hourOverride ?? (d.getHours() + d.getMinutes() / 60);
     const night = nightness(hour);
-    const F = frame(m, t);
+    const F = frame(m, t), w = weatherOf(wx);
 
     PX.use(g);
-    drawSky(g, hour, t, night);
+    drawSky(g, hour, t, night, w);
     PX.use(fgx); fgx.clearRect(0, 0, W, H);
-    fgx.drawImage(landCanvas(), 0, 0);
+    fgx.drawImage(w ? snowyLand(w.snowCover) : landCanvas(), 0, 0);
     House.draw(F.house.fs, t, night, { active: F.house.active });
     pile(F.pile);
     if (F.lying) lyingLogs();
@@ -571,8 +734,14 @@ const Scene = (() => {
       fgx.globalAlpha = night * 0.5; R(0, 0, W, H, '#141a40'); fgx.globalAlpha = 1;
       fgx.globalCompositeOperation = 'source-over';
     }
+    if (w && w.gloom > 0) {                               // grey, rainy daylight: duller and a bit darker
+      fgx.globalCompositeOperation = 'source-atop';
+      fgx.globalAlpha = w.gloom * (1 - 0.5 * night); R(0, 0, W, H, '#4c5462'); fgx.globalAlpha = 1;
+      fgx.globalCompositeOperation = 'source-over';
+    }
     PX.use(g);
     g.drawImage(fg, 0, 0);
+    if (w) drawFog(g, tq, night, w);                      // before the lights, so windows and the fire shine through
     if (night > 0) {
       const glow = (x, y, r, a) => {
         const gr = g.createRadialGradient(x, y, 0, x, y, r);
@@ -584,8 +753,13 @@ const Scene = (() => {
       House.drawLit(F.house.fs, t, night);
     }
     for (const [x, y, c] of F.glow) R(x, y, 1, 1, c);
-    for (const w of ['guy', 'girl']) {
-      const c = F[w]; if (!c || !c.bubble) continue;
+    if (w) {
+      drawPrecip(tq, night, w);
+      const b = w.storm && bolt(tq);
+      if (b) { g.globalAlpha = b.strong ? 0.5 : 0.28; R(0, 0, W, H, '#eef2ff'); g.globalAlpha = 1; }
+    }
+    for (const k of ['guy', 'girl']) {
+      const c = F[k]; if (!c || !c.bubble) continue;
       PX.bubble(Math.round(c.x), Math.round(c.y) - People.HEIGHT - 2, c.bubble);
     }
     if (F.dog && F.dog.bubble) PX.bubble(Math.round(F.dog.x), Math.round(F.dog.y) - Dog.HEIGHT - 2, F.dog.bubble);

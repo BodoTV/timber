@@ -93,5 +93,28 @@ function run() { Timer._setClock(() => fakeNow);
   ok(s().goal === 300 && s().targetDate === '2027-02-20' && s().goalStart === Timer.todayKey(), 'reset keeps the goal');
   const n = saves; Timer.replace({ sessions: 7, built: 6, timerState: 'paused', pausedRemaining: 60000 });
   ok(s().sessions === 7 && s().goal === 220 && Timer.remaining(fakeNow) === 60000 && saves === n, 'replace takes a remote state without saving back');
+  // Aachen: scene hour from the sun, weather mapping
+  const U = (y, mo, d, h, mi) => Date.UTC(y, mo - 1, d, h, mi);
+  const hr = ms => Aachen.hour(ms), f2 = v => v.toFixed(2);
+  ok(Math.abs(Aachen.elevation(U(2026, 6, 21, 11, 37)) - 62.6) < 0.5, 'Aachen midsummer noon sun at ~62.6 deg: ' + f2(Aachen.elevation(U(2026, 6, 21, 11, 37))));
+  ok(Math.abs(Aachen.elevation(U(2026, 12, 21, 11, 30)) - 15.8) < 0.5, 'Aachen midwinter noon sun at ~15.8 deg');
+  ok(Math.abs(hr(U(2026, 12, 10, 7, 28)) - 6) < 0.15, 'Dec 10, 08:28 CET (sunrise) is scene 6: ' + f2(hr(U(2026, 12, 10, 7, 28))));
+  ok(hr(U(2026, 12, 10, 11, 30)) > 11 && hr(U(2026, 12, 10, 11, 30)) < 15, 'Dec 10, 12:30 CET is midday: ' + f2(hr(U(2026, 12, 10, 11, 30))));
+  ok(hr(U(2026, 12, 10, 15, 45)) > 20 && hr(U(2026, 12, 10, 15, 45)) < 21.5, 'Dec 10, 16:45 CET is dusk: ' + f2(hr(U(2026, 12, 10, 15, 45))));
+  ok(hr(U(2026, 12, 10, 17, 30)) >= 21, 'Dec 10, 18:30 CET is night: ' + f2(hr(U(2026, 12, 10, 17, 30))));
+  ok(hr(U(2026, 6, 21, 19, 30)) > 17 && hr(U(2026, 6, 21, 19, 30)) < 20, 'Jun 21, 21:30 CEST is sunset time: ' + f2(hr(U(2026, 6, 21, 19, 30))));
+  ok(hr(U(2026, 6, 21, 3, 0)) > 4.5 && hr(U(2026, 6, 21, 3, 0)) < 6, 'Jun 21, 05:00 CEST is dawn: ' + f2(hr(U(2026, 6, 21, 3, 0))));
+  let worst = 0;
+  for (const start of [U(2026, 12, 8, 0, 0), U(2026, 3, 27, 0, 0), U(2026, 6, 19, 0, 0)]) {
+    let prev = hr(start);
+    for (let k = 1; k < 3 * 1440; k++) { const h = hr(start + k * 60000), dh = ((h - prev) % 24 + 24) % 24; worst = Math.max(worst, dh); prev = h; }
+  }
+  ok(worst < 0.1, 'scene hour moves forward smoothly, never jumps (max step ' + worst.toFixed(3) + ' h/min)');
+  const dz = Aachen.fromApi({ weather_code: 53, cloud_cover: 100, wind_speed_10m: 25, temperature_2m: 10.5, precipitation: 0.23, snow_depth: 0 });
+  ok(dz.rain === 0.2 && dz.cloud === 1 && dz.wind === 0.5 && !dz.storm && dz.snow === 0 && dz.label === 'drizzle', 'drizzle maps onto rain');
+  const sn = Aachen.fromApi({ weather_code: 85, cloud_cover: 40, snow_depth: 0.05 });
+  ok(sn.snow > 0 && sn.rain === 0 && sn.cloud >= 0.85 && Math.abs(sn.snowCover - 0.5) < 1e-9, 'snow showers: snow, clouds, half snow cover');
+  ok(Aachen.fromApi({ weather_code: 95 }).storm && Aachen.fromApi({ weather_code: 45 }).fog > 0, 'storm and fog codes');
+  ok(Aachen.fromApi({ weather_code: 1, cloud_cover: 20 }).cloud === 0.2, 'clear-ish sky keeps its cloud cover');
   return out.join('\n');
 }
