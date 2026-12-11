@@ -1,8 +1,8 @@
 {
  "timerState": "running",
  "mode": "work",
- "endTime": 1796983852716,
- "durationMs": 2700000,
+ "endTime": 1796984152716,
+ "durationMs": 3000000,
  "pausedRemaining": 1461408,
  "segmentStart": 1796982391308,
  "dayKey": "2026-12-11",
