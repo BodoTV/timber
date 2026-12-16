@@ -7,7 +7,7 @@
  "segmentStart": 0,
  "dayKey": "2026-12-16",
  "workedMs": 9000000,
- "customMinutes": 100,
+ "customMinutes": 99,
  "sessions": 17,
  "built": 16,
  "treeGrown": true,
