@@ -1,10 +1,10 @@
 {
  "timerState": "running",
- "mode": "break",
- "endTime": 1798492177359,
- "durationMs": 780000,
+ "mode": "work",
+ "endTime": 1798491707341,
+ "durationMs": 300000,
  "pausedRemaining": 3172184,
- "segmentStart": 1798491397359,
+ "segmentStart": 1798491407341,
  "dayKey": "2026-12-28",
  "workedMs": 1985938,
  "customMinutes": 5,
@@ -12,12 +12,7 @@
  "built": 27,
  "treeGrown": false,
  "sessionCounted": false,
- "plan": {
-  "chop": false,
-  "from": 27,
-  "to": 27,
-  "pileBefore": 0
- },
+ "plan": null,
  "goal": 110,
  "targetDate": "2027-02-11",
  "goalStart": "2026-12-09"
